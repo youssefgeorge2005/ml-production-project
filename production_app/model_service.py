@@ -1,9 +1,12 @@
 import logging
+from functools import lru_cache
 from pathlib import Path
 
 import joblib
 import pandas as pd
 from sklearn.pipeline import Pipeline
+
+from production_app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -25,13 +28,20 @@ def save_model(
 def load_model(model_path: Path) -> Pipeline:
     if not model_path.exists():
         logger.error("Model file not found: %s", model_path)
-        raise FileNotFoundError(f"Saved model not found: {model_path}")
+        raise FileNotFoundError("Saved model artifact is missing")
 
     pipeline = joblib.load(model_path)
 
     logger.info("Model loaded from %s", model_path)
 
     return pipeline
+
+
+@lru_cache(maxsize=1)
+def get_model() -> Pipeline:
+    settings = get_settings()
+
+    return load_model(settings.model_path)
 
 
 def predict(
