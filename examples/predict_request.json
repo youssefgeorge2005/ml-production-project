@@ -1,0 +1,12 @@
+{
+  "mean radius": 17.99,
+  "mean perimeter": 122.8,
+  "mean area": 1001.0,
+  "mean concavity": 0.3001,
+  "mean concave points": 0.1471,
+  "worst radius": 25.38,
+  "worst perimeter": 184.6,
+  "worst area": 2019.0,
+  "worst concavity": 0.7119,
+  "worst concave points": 0.2654
+}

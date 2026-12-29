@@ -1,151 +1,199 @@
 # ML Production Project
 
-## 1. Project Overview
+## 1. Project overview
 
-This project implements a Machine Learning classification application using the Breast Cancer Wisconsin dataset.
+This repository extends the same Breast Cancer Wisconsin ML project through three assignments:
 
-Assignment 01 implemented the ML workflow, including preprocessing, training, evaluation, and saving the fitted pipeline.
+- **Task 01:** dataset exploration, preprocessing, Logistic Regression training, and evaluation.
+- **Task 02:** modular training/prediction workflows and a Pydantic-validated FastAPI service.
+- **Task 03:** ANOVA Filter feature selection, a reduced-feature model, a Streamlit HTTP client, Docker packaging, and pytest coverage.
 
-Assignment 02 extends the same project by exposing the saved ML pipeline through a FastAPI backend and validating requests and responses using Pydantic.
+This is an educational ML project, not a clinically validated diagnostic tool.
 
-## 2. Dataset
+## 2. Dataset and model
 
-Breast Cancer Wisconsin dataset from Scikit-learn.
+- Scikit-learn Breast Cancer Wisconsin dataset: 569 samples and 30 original features.
+- Classifier: Logistic Regression.
+- Preprocessing: StandardScaler inside a scikit-learn Pipeline.
+- The final serving pipeline is trained with 10 selected features.
 
-- 569 samples
-- 30 features
-- Two target classes: malignant and benign
+### Selected feature names (API order)
 
-## 3. Model
+1. `mean radius`
+2. `mean perimeter`
+3. `mean area`
+4. `mean concavity`
+5. `mean concave points`
+6. `worst radius`
+7. `worst perimeter`
+8. `worst area`
+9. `worst concavity`
+10. `worst concave points`
 
-- Logistic Regression
-- StandardScaler preprocessing
-- Scikit-learn Pipeline
-- Saved using Joblib
+The ordered list is saved in `models/selected_features.json` alongside the fitted model artifact.
 
-## 4. Project Structure
+## 3. Feature-selection research
 
-- `notebooks/`: Experimentation notebook
-- `production_app/`: Reusable Python modules
-- `production_app/schemas.py`: Pydantic request and response schemas
-- `production_app/api.py`: FastAPI application and endpoints
-- `production_app/model_service.py`: Model loading, saving, and prediction
-- `models/`: Saved model artifacts
-- `run.py`: Original ML workflow entry point
+| Family | How it works | Example | Strength | Limitation |
+|---|---|---|---|---|
+| Filter | Scores features using statistics without repeatedly fitting the final predictor. | ANOVA F-test / SelectKBest | Fast, simple, model-independent. | May miss interactions between features. |
+| Wrapper | Searches feature subsets by fitting/evaluating a model. | RFE / RFECV | Considers model performance. | More computationally expensive and can overfit the selection process. |
+| Embedded | Selects features during model fitting. | L1 regularization / tree importance | Selection is integrated with model learning. | Depends on estimator and its assumptions. |
+
+**Implemented method:** Filter selection with `SelectKBest(score_func=f_classif, k=10)`. It is suitable for this introductory project because it is understandable, computationally light, and works with the existing classification workflow.
+
+**Leakage prevention:** the dataset is split first. The selector is fitted only on `X_train` and `y_train`. The test set is used only for final evaluation. The selected columns are then used to fit a fresh StandardScaler + Logistic Regression pipeline.
+
+## 4. Baseline and selected-model comparison
+
+The following values were measured by the implemented training workflow using the same stratified 80/20 split (random state 42):
+
+| Metric | Baseline (30 features) | Selected (10 features) |
+|---|---:|---:|
+| Accuracy | 0.9825 | 0.9474 |
+| Macro precision | 0.9812 | 0.9403 |
+| Macro recall | 0.9812 | 0.9484 |
+| Macro F1 | 0.9812 | 0.9440 |
+
+- Baseline confusion matrix: `[[41, 1], [1, 71]]`
+- Selected-model confusion matrix: `[[40, 2], [4, 68]]`
+
+The selected model reduces the number of required inputs by 66.7% (30 to 10), but the measured metrics are lower. This is an explicit simplicity/performance trade-off; feature reduction is not claimed to improve predictive accuracy. Both results are calculated on the same held-out test split.
 
 ## 5. Installation
 
-Install Python 3.10 and uv.
+Requirements: Python 3.10+ and `uv`.
 
-Clone the repository and enter the project directory.
+```powershell
+uv lock
+uv sync
+Copy-Item .env.example .env
+```
 
-Install dependencies:
+## 6. Train and use the CLI
 
-    uv sync
+Train/evaluate both baseline and selected models, then save the selected pipeline and feature list:
 
-Create environment configuration:
+```powershell
+uv run python run.py train
+```
 
-    Copy-Item .env.example .env
+Run inference using the saved artifact (no retraining):
 
-## 6. Prepare the Saved Model
+```powershell
+uv run python run.py predict
+```
 
-If the saved model artifact is not available, generate it using the original training workflow:
+Training creates:
 
-    uv run python run.py train
+- `models/breast_cancer_pipeline.joblib`
+- `models/selected_features.json`
 
-This command trains and saves the fitted pipeline.
+These generated artifacts are intentionally not committed. Generate them before starting the API or building/running the Dockerized service.
 
-The API itself does not train or refit the model.
+## 7. FastAPI
 
-## 7. Run the Original ML Workflow
+```powershell
+uv run uvicorn production_app.api:app --reload
+```
 
-Training:
+Docs: <http://127.0.0.1:8000/docs>
 
-    uv run python run.py train
+### `GET /health`
 
-Prediction:
+Returns HTTP 200 when both the saved model and its ordered feature list are available and match the API schema. Otherwise returns HTTP 503.
 
-    uv run python run.py predict
+### `POST /predict`
 
-## 8. Run the FastAPI Application
+The JSON body must contain exactly the ten selected feature names listed above. Missing, extra, non-numeric, negative, NaN, and infinite values are rejected by Pydantic with HTTP 422.
 
-Start the API server:
+Example body:
 
-    uv run uvicorn production_app.api:app --reload
+```json
+{
+  "mean radius": 17.99,
+  "mean perimeter": 122.8,
+  "mean area": 1001.0,
+  "mean concavity": 0.3001,
+  "mean concave points": 0.1471,
+  "worst radius": 25.38,
+  "worst perimeter": 184.6,
+  "worst area": 2019.0,
+  "worst concavity": 0.7119,
+  "worst concave points": 0.2654
+}
+```
 
-Open the automatic API documentation:
+Success response:
 
-    http://127.0.0.1:8000/docs
+```json
+{"predicted_class": 0, "predicted_label": "malignant"}
+```
 
-Stop the server using CTRL+C.
+Errors: 422 invalid request, 503 unavailable model/artifact, 500 unexpected prediction failure.
 
-## 9. API Endpoints
+## 8. Streamlit client
 
-### GET /health
+Start FastAPI in one terminal, then run in another:
 
-Checks whether the API can load the saved model.
+```powershell
+uv run streamlit run streamlit_app.py
+```
 
-Successful response:
+The UI sends an HTTP request to FastAPI. It does not load or train the model. Configure the service URL with `API_URL` in `.env` (default `http://127.0.0.1:8000`). If Streamlit runs on the host while API runs in Docker with port 8000 published, the same default URL works.
 
-    {
-        "status": "healthy",
-        "model_loaded": true
-    }
+## 9. Docker (FastAPI backend only)
 
-If the model is unavailable, the endpoint returns HTTP 503.
+First generate the ignored model artifacts locally:
 
-### POST /predict
+```powershell
+uv run python run.py train
+```
 
-Accepts one observation containing all 30 original dataset features.
+Build the image:
 
-The request is validated using Pydantic before prediction.
+```powershell
+docker build -t breast-cancer-api .
+```
 
-A successful response contains:
+Run the API and mount the locally generated artifacts into the container:
 
-    {
-        "predicted_class": 0,
-        "predicted_label": "malignant"
-    }
+```powershell
+docker run --name breast-cancer-api -p 8000:8000 -v "${PWD}/models:/app/models:ro" breast-cancer-api
+```
 
-The model uses the saved fitted preprocessing and classification pipeline.
+Check health:
 
-### Validation Errors
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
 
-- HTTP 422: Missing features, invalid types, or invalid numerical values.
-- HTTP 503: Saved model is unavailable.
-- HTTP 500: Unexpected prediction error.
+Send a valid prediction using the JSON example above (use the included `examples/predict_request.json`):
 
-## 10. API Flow
+```powershell
+Invoke-RestMethod -Uri http://127.0.0.1:8000/predict -Method Post -ContentType "application/json" -InFile .\examples\predict_request.json
+```
 
-1. A client sends an HTTP/JSON request.
-2. FastAPI receives the request.
-3. Pydantic validates the input features.
-4. The request is converted into a Pandas DataFrame.
-5. The saved fitted pipeline is loaded or reused from memory.
-6. The pipeline performs preprocessing and prediction.
-7. FastAPI returns the predicted class and readable label as JSON.
+Stop and remove the container:
 
-## 11. Engineering Practices
+```powershell
+docker stop breast-cancer-api
+docker rm breast-cancer-api
+```
 
-- Reuse the original Assignment 01 project.
-- Do not retrain the model inside API requests.
-- Use centralized configuration.
-- Use logging and controlled exception handling.
-- Keep dependencies managed through uv.
-- Do not commit `.venv`, `.env`, credentials, or unnecessary generated files.
+The Docker image contains the application and dependencies, not the generated model files. The read-only volume mount supplies the model and feature metadata. This keeps model generation reproducible and avoids requiring model artifacts in Git.
 
-## 12. Code Quality
+## 10. Tests and code quality
 
-Run Ruff:
+```powershell
+uv run pytest
+uv run ruff check production_app tests streamlit_app.py run.py
+uv run black --check production_app tests streamlit_app.py run.py
+uv run pre-commit run --all-files
+```
 
-    uv run ruff check production_app
+Tests cover saved-model loading/inference, feature selection, API health, valid predictions, invalid payloads, and missing-model behavior. API tests use FastAPI's in-process TestClient and do not require a running external server.
 
-Run Black:
+## 11. Git submission
 
-    uv run black production_app
-
-## 13. Assignment 02 Summary
-
-Assignment 02 extends the original ML project with a validated FastAPI backend.
-
-It introduces Pydantic schemas, model serving, health monitoring, prediction endpoints, and structured JSON responses while preserving the original fitted ML pipeline.
+Commit source code, tests, Docker files, dependency files, notebook/research documentation, and README. Do not commit `.env`, `.venv`, or generated model artifacts. Push to the existing Task 01/02 GitHub repository.

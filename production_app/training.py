@@ -12,7 +12,6 @@ logger = logging.getLogger(__name__)
 
 def create_pipeline() -> Pipeline:
     settings = get_settings()
-
     return Pipeline(
         steps=[
             ("preprocessing", create_preprocessor()),
@@ -27,16 +26,9 @@ def create_pipeline() -> Pipeline:
     )
 
 
-def train_model(
-    X_train: pd.DataFrame,
-    y_train: pd.Series,
-) -> Pipeline:
+def train_model(X_train: pd.DataFrame, y_train: pd.Series) -> Pipeline:
     logger.info("Starting model training")
-
     pipeline = create_pipeline()
-
     pipeline.fit(X_train, y_train)
-
     logger.info("Model training completed")
-
     return pipeline

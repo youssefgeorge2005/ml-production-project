@@ -1,7 +1,7 @@
 [project]
 name = "production-python-ml-assignment"
 version = "0.1.0"
-description = "Add your description here"
+description = "A containerized, testable ML prediction application"
 readme = "README.md"
 authors = [
     { name = "youssefgeorge2005", email = "youssefgeorge.dev@gmail.com" }
@@ -14,7 +14,9 @@ dependencies = [
     "pandas>=2.3.3",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
+    "requests>=2.32.5",
     "scikit-learn>=1.7.2",
+    "streamlit>=1.52.0",
     "uvicorn>=0.54.0",
 ]
 
@@ -25,11 +27,17 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "black>=26.10.1",
+    "httpx>=0.28.1",
     "ipykernel>=7.3.0",
     "jupyter>=1.1.1",
     "pre-commit>=4.6.2",
+    "pytest>=9.0.2",
     "ruff>=0.17.6",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 88
